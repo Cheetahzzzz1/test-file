@@ -1,0 +1,78 @@
+flowchart TD
+
+    A[Start] --> B[Imports & CONFIG<br/>• pandas, numpy, torch<br/>• BoTorch/GPyTorch<br/>• RDKit & plotting<br/>• Paths & hyperparams]
+
+    B --> C[Load Raw Data<br/>• Read ChEMBL CSV<br/>• raw_df = pd.read_csv(...)]
+
+    C --> D[Clean & Standardize Data<br/>clean_chembl_dataset(df)]
+    D --> D1[1. Remove empty columns]
+    D1 --> D2[2. Filter rows with IC50 data]
+    D2 --> D3[3. Drop missing standard_value & SMILES]
+    D3 --> D4[4. Data quality filters<br/>validity_comment, standard_relation = '=']
+    D4 --> D5[5. Unit consistency<br/>keep nM, positive values]
+    D5 --> D6[6. Handle duplicates by SMILES<br/>aggregate measurements]
+    D6 --> D7[7. Compute potency metrics<br/>pIC50, IC50_nM]
+    D7 --> D8[8. Generate molecular descriptors<br/>RDKit features + SA score]
+    D8 --> E[Cleaned df]
+
+    E --> F[Compute Cost Metric<br/>cost_metric = mw_weight*mol_weight/1000<br/>+ sa_weight*sa_score/10]
+    F --> G[Save cleaned_data.csv]
+
+    E --> H[Exploratory Data Analysis<br/>• Distributions (pIC50, MW, logP, SA, etc.)<br/>• Correlation heatmap]
+    F --> H
+
+    F --> I[Prepare Data for GP Models]
+    I --> I1[Build feature matrix X<br/>= selected descriptors]
+    I1 --> I2[Define objectives<br/>y_potency = pIC50<br/>y_cost = cost_metric]
+    I2 --> I3[Multi-objective tensor<br/>y_objectives = [potency, -cost]]
+
+    I3 --> J[Train/Test Split & Scaling]
+    J --> J1[Split X, y into train/test]
+    J1 --> J2[Standardize features<br/>fit on train, transform test]
+    J2 --> J3[Convert to PyTorch tensors]
+
+    J3 --> K[Train GP Surrogate Models]
+    K --> K1[Train GP for potency<br/>SingleTaskGP + ExactMarginalLogLikelihood]
+    K1 --> K2[Train GP for negative cost<br/>SingleTaskGP + same pipeline]
+
+    K2 --> L[Validate GP Models]
+    L --> L1[Predict on test set]
+    L1 --> L2[Compute metrics<br/>R², MSE, MAE for both objectives]
+
+    K2 --> M[Predict on Candidate Pool (test set)]
+    M --> M1[Posterior mean & variance<br/>for potency and -cost]
+    M1 --> N[Build predicted_objectives tensor]
+
+    N --> O[Compute Pareto Front]
+    O --> O1[Use is_non_dominated(...)<br/>to find Pareto mask]
+    O1 --> O2[Extract pareto_compounds from df_test<br/>+ predicted_potency, predicted_neg_cost]
+
+    F --> P[Baseline Strategies]
+    P --> P1[Random selection]
+    P1 --> P2[Top Potency only]
+    P2 --> P3[Lowest Cost only]
+    P3 --> P4[Balanced ratio<br/>pIC50 / (cost_metric + 0.1)]
+
+    O2 --> Q[Compare Strategies vs Pareto]
+    P4 --> Q
+    Q --> Q1[Aggregate metrics per strategy<br/>Avg Potency, Avg Cost, product, etc.]
+
+    O2 --> R[Visualizations]
+    Q1 --> R
+    R --> R1[Pareto front scatter plot<br/>Cost vs Potency<br/>• All candidates<br/>• Pareto stars<br/>• Strategy highlights]
+    R1 --> R2[RDKit grids of molecules<br/>for selected strategies]
+
+    O2 --> S[Pareto-Optimal Analysis]
+    S --> S1[Describe descriptors & objectives<br/>for Pareto vs overall test]
+    S1 --> S2[Compare mean pIC50, MW, logP, SA, cost_metric]
+
+    O2 --> T[Export Results]
+    Q1 --> T
+    T --> T1[pareto_optimal_compounds.csv<br/>with SMILES, pIC50, cost, MW, SA, predictions]
+    T1 --> T2[strategy_comparison.csv]
+    T2 --> T3[selected_compounds_*.csv<br/>for each baseline strategy]
+    R --> T
+
+    T --> U[Final Summary Printout<br/>• Dataset sizes<br/>• #Pareto compounds<br/>• GP performance<br/>• Best strategy stats]
+
+    U --> V[End]
